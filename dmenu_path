@@ -1,13 +1,34 @@
 #!/bin/sh
 
+configdir="${XDG_CONFIG_HOME:-"$HOME/.config"}"
 cachedir="${XDG_CACHE_HOME:-"$HOME/.cache"}"
-cache="$cachedir/dmenu_run"
+
+cache="$cachedir/dmenu_path/cache"
+programs="$cachedir/dmenu_path/program_cache"
+priority="$configdir/dmenu_path/priority"
+exclude="$configdir/dmenu_path/exclude"
+exclude_re="$configdir/dmenu_path/exclude_re"
 
 [ ! -e "$cachedir" ] && mkdir -p "$cachedir"
+[ ! -e "$configdir" ] && mkdir -p "$configdir"
 
 IFS=:
-if stest -dqr -n "$cache" $PATH; then
-	stest -flx $PATH | sort -u | tee "$cache"
-else
+tripped=0
+
+mkdir -p "$configdir/dmenu_path" "$cachedir/dmenu_path"
+[ ! -e "$cache" ] && touch "$cache"
+[ ! -e "$priority" ] && touch "$priority"
+[ ! -e "$exclude" ] && touch "$exclude"
+[ ! -e "$exclude_re" ] && touch "$exclude_re"
+[ ! -e "$programs" ] && stest -flx $PATH | sort -u > "$programs" && tripped=1
+
+stest -dqr -n "$programs" $PATH && tripped=1 && stest -flx $PATH | sort -u > "$programs"
+stest -qr -n "$cache" "$priority" "$exclude" "$exclude_re" && tripped=1
+
+[ "$tripped" = "1" ] && {
+	awk '!line_counts[$0]++' "$priority" | grep -Fxf "$programs" | grep -Exvf "$exclude_re" | grep -Fxvf "$exclude" | tee "$cache"
+	grep -Fxvf "$priority" "$programs" | grep -Exvf "$exclude_re" | grep -Fxvf "$exclude" | tee -a "$cache"
+	:
+} || {
 	cat "$cache"
-fi
+}
